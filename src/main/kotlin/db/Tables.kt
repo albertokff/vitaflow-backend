@@ -45,3 +45,11 @@ object AgendamentosTable: IntIdTable("agendamentos") {
     val status = varchar("status", 20).default("AGENDADO")
     val criadoEm = datetime("criado_em").default(LocalDateTime.now())
 }
+
+object UsersTable: IntIdTable("users") {
+    val username = varchar("username", 50).uniqueIndex()
+    val password = varchar("password", 255)
+    val role = varchar("role", 30)
+    val nomeCompleto = varchar("nome_completo", 100)
+    val criadoEm = datetime("criado_em").default(LocalDateTime.now())
+}

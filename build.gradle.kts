@@ -22,6 +22,8 @@ dependencies {
     implementation(ktorLibs.server.cors)
     implementation(ktorLibs.server.netty)
     implementation(ktorLibs.server.websockets)
+    implementation(ktorLibs.server.auth)
+    implementation(ktorLibs.server.auth.jwt)
     implementation(libs.logback.classic)
 
     implementation("org.jetbrains.exposed:exposed-core:0.50.1")

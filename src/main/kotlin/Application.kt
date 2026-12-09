@@ -9,5 +9,6 @@ fun Application.module() {
     configureHttp()
     configureSerialization()
     configureWebsockets()
+    configureSecurity()
     configureRouting()
 }

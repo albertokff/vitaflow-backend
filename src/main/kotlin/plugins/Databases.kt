@@ -3,10 +3,13 @@ package com.vitaflow.plugins
 import com.vitaflow.db.AgendamentosTable
 import com.vitaflow.db.AtendimentosTable
 import com.vitaflow.db.PacientesTable
+import com.vitaflow.db.UsersTable
 import io.ktor.server.application.*
 import org.flywaydb.core.Flyway
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 
 fun Application.configureDatabases() {
@@ -34,7 +37,17 @@ fun Application.configureDatabases() {
         SchemaUtils.create(
             PacientesTable,
             AtendimentosTable,
-            AgendamentosTable
+            AgendamentosTable,
+            UsersTable
         )
+
+        if (UsersTable.selectAll().count() == 0L) {
+            UsersTable.insert {
+                it[UsersTable.username] = "admin"
+                it[UsersTable.password] = "admin"
+                it[UsersTable.role] = "ADMIN"
+                it[UsersTable.nomeCompleto] = "Administrador do Sistema"
+            }
+        }
     }
 }
