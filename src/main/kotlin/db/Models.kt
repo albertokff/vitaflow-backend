@@ -99,3 +99,19 @@ data class NovoUsuarioRequest(
     val role: String,
     val nomeCompleto: String
 )
+
+@Serializable
+data class UserDto(
+    val id: Int,
+    val username: String,
+    val role: String,
+    val nomeCompleto: String
+)
+
+@Serializable
+data class AtualizarUsuarioRequest(
+    val username: String,
+    val password: String? = null,
+    val role: String,
+    val nomeCompleto: String
+)

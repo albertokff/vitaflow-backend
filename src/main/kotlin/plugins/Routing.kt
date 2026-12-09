@@ -255,6 +255,52 @@ fun Application.configureRouting() {
                         call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Erro ao criar usuário"))
                     }
                 }
+
+                get("/users") {
+                    val list = transaction {
+                        UsersTable.selectAll().map { row ->
+                            UserDto(
+                                id = row[UsersTable.id].value,
+                                username = row[UsersTable.username],
+                                role = row[UsersTable.role],
+                                nomeCompleto = row[UsersTable.nomeCompleto]
+                            )
+                        }
+                    }
+                    call.respond(list)
+                }
+
+                put("/users/{id}") {
+                    val id = call.parameters["id"]?.toIntOrNull() ?: return@put call.respond(HttpStatusCode.BadRequest)
+                    val req = call.receive<AtualizarUsuarioRequest>()
+                    val success = transaction {
+                        UsersTable.update({ UsersTable.id eq EntityID(id, UsersTable) }) {
+                            it[username] = req.username.trim()
+                            if (!req.password.isNullOrBlank()) {
+                                it[password] = req.password
+                            }
+                            it[role] = req.role.uppercase()
+                            it[nomeCompleto] = req.nomeCompleto.trim()
+                        } > 0
+                    }
+                    if (success) {
+                        call.respond(HttpStatusCode.OK, mapOf("success" to true))
+                    } else {
+                        call.respond(HttpStatusCode.NotFound)
+                    }
+                }
+
+                delete("/users/{id}") {
+                    val id = call.parameters["id"]?.toIntOrNull() ?: return@delete call.respond(HttpStatusCode.BadRequest)
+                    val success = transaction {
+                        UsersTable.deleteWhere { with(SqlExpressionBuilder) { UsersTable.id eq EntityID(id, UsersTable) } } > 0
+                    }
+                    if (success) {
+                        call.respond(HttpStatusCode.OK, mapOf("success" to true))
+                    } else {
+                        call.respond(HttpStatusCode.NotFound)
+                    }
+                }
             }
         }
 
