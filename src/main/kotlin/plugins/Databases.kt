@@ -15,7 +15,14 @@ import java.net.URLDecoder
 
 private fun parseDatabaseUrl(rawUrl: String): Triple<String, String, String> {
     if (rawUrl.startsWith("jdbc:")) {
-        return Triple(rawUrl, "", "")
+        var jdbc = rawUrl
+        if (!jdbc.contains("sslmode")) {
+            jdbc = if (jdbc.contains("?")) "$jdbc&sslmode=require" else "$jdbc?sslmode=require"
+        }
+        if (!jdbc.contains("prepareThreshold")) {
+            jdbc = if (jdbc.contains("?")) "$jdbc&prepareThreshold=0" else "$jdbc?prepareThreshold=0"
+        }
+        return Triple(jdbc, "", "")
     }
     
     val withoutScheme = rawUrl
@@ -24,7 +31,8 @@ private fun parseDatabaseUrl(rawUrl: String): Triple<String, String, String> {
     
     val atIndex = withoutScheme.lastIndexOf('@')
     if (atIndex == -1) {
-        val jdbcUrl = "jdbc:postgresql://$withoutScheme"
+        var jdbcUrl = "jdbc:postgresql://$withoutScheme"
+        jdbcUrl = if (jdbcUrl.contains("?")) "$jdbcUrl&sslmode=require&prepareThreshold=0" else "$jdbcUrl?sslmode=require&prepareThreshold=0"
         return Triple(jdbcUrl, "", "")
     }
     
@@ -41,7 +49,14 @@ private fun parseDatabaseUrl(rawUrl: String): Triple<String, String, String> {
         encodedPassword
     }
     
-    val jdbcUrl = "jdbc:postgresql://$hostPortPath"
+    val jdbcUrl = if (hostPortPath.contains("?")) {
+        var url = "jdbc:postgresql://$hostPortPath"
+        if (!url.contains("sslmode")) url += "&sslmode=require"
+        if (!url.contains("prepareThreshold")) url += "&prepareThreshold=0"
+        url
+    } else {
+        "jdbc:postgresql://$hostPortPath?sslmode=require&prepareThreshold=0"
+    }
     return Triple(jdbcUrl, user, password)
 }
 
@@ -59,7 +74,13 @@ fun Application.configureDatabases() {
 
     val (extractedUrl, extractedUser, extractedPassword) = parseDatabaseUrl(envDbUrl)
 
-    val url = if (envDbUrl.startsWith("jdbc:")) envDbUrl else extractedUrl
+    val url = if (envDbUrl.startsWith("jdbc:")) {
+        var u = envDbUrl
+        if (!u.contains("sslmode")) u += if (u.contains("?")) "&sslmode=require" else "?sslmode=require"
+        if (!u.contains("prepareThreshold")) u += if (u.contains("?")) "&prepareThreshold=0" else "?prepareThreshold=0"
+        u
+    } else extractedUrl
+
     val user = envUser?.takeIf { it.isNotBlank() } 
         ?: extractedUser.takeIf { it.isNotBlank() } 
         ?: environment.config.propertyOrNull("database.user")?.getString() 
@@ -70,14 +91,7 @@ fun Application.configureDatabases() {
         ?: environment.config.propertyOrNull("database.password")?.getString() 
         ?: ""
 
-    // Run Flyway migrations with baselineVersion "0" so V1 migration executes
-    val flyway = Flyway.configure()
-        .dataSource(url, user, password)
-        .baselineOnMigrate(true)
-        .baselineVersion("0")
-        .load()
-    flyway.migrate()
-
+    // 1. Connect Exposed and create tables first so tables exist for migrations
     Database.connect(
         url = url,
         driver = driver,
@@ -102,4 +116,12 @@ fun Application.configureDatabases() {
             }
         }
     }
+
+    // 2. Run Flyway migrations after tables exist
+    val flyway = Flyway.configure()
+        .dataSource(url, user, password)
+        .baselineOnMigrate(true)
+        .baselineVersion("0")
+        .load()
+    flyway.migrate()
 }
