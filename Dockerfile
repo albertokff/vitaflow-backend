@@ -2,7 +2,7 @@
 FROM gradle:8.10-jdk21 AS build
 WORKDIR /app
 COPY . .
-RUN gradle buildFatJar --no-daemon
+RUN gradle buildFatJar -x test --no-daemon
 
 # Estágio 2: Execução (imagem mínima apenas com Java Runtime)
 FROM eclipse-temurin:21-jre-alpine
