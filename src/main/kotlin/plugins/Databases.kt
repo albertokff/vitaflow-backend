@@ -11,7 +11,6 @@ import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
-import java.net.URI
 
 fun Application.configureDatabases() {
     val driver = environment.config.propertyOrNull("database.driver")?.getString() ?: "org.postgresql.Driver"
@@ -25,33 +24,16 @@ fun Application.configureDatabases() {
     val envUser = System.getenv("DB_USER")
     val envPassword = System.getenv("DB_PASSWORD")
 
-    val (url, user, password) = if (envDbUrl.startsWith("jdbc:")) {
-        Triple(
-            envDbUrl,
-            envUser ?: environment.config.propertyOrNull("database.user")?.getString() ?: "postgres",
-            envPassword ?: environment.config.propertyOrNull("database.password")?.getString() ?: ""
-        )
-    } else {
-        // Parse URI like postgres://user:pass@host:port/dbname (Supabase / Render format)
-        try {
-            val uri = URI(envDbUrl)
-            val userInfo = uri.userInfo?.split(":") ?: listOf("", "")
-            val parsedUser = userInfo.getOrElse(0) { "" }.ifEmpty { envUser ?: environment.config.propertyOrNull("database.user")?.getString() ?: "postgres" }
-            val parsedPassword = userInfo.getOrElse(1) { "" }.ifEmpty { envPassword ?: environment.config.propertyOrNull("database.password")?.getString() ?: "" }
-            
-            val scheme = if (uri.scheme == "postgres" || uri.scheme == "postgresql") "jdbc:postgresql" else "jdbc:${uri.scheme}"
-            val portStr = if (uri.port != -1) ":${uri.port}" else ""
-            val jdbcUrl = "$scheme://${uri.host}$portStr${uri.path}"
-            
-            Triple(jdbcUrl, parsedUser, parsedPassword)
-        } catch (_: Exception) {
-            Triple(
-                envDbUrl,
-                envUser ?: environment.config.propertyOrNull("database.user")?.getString() ?: "postgres",
-                envPassword ?: environment.config.propertyOrNull("database.password")?.getString() ?: ""
-            )
-        }
+    val url = when {
+        envDbUrl.startsWith("jdbc:") -> envDbUrl
+        envDbUrl.startsWith("postgres://") -> envDbUrl.replace("postgres://", "jdbc:postgresql://")
+        envDbUrl.startsWith("postgresql://") -> envDbUrl.replace("postgresql://", "jdbc:postgresql://")
+        else -> "jdbc:postgresql://$envDbUrl"
     }
+
+    val hasEmbeddedCreds = url.contains("@")
+    val user = if (hasEmbeddedCreds) "" else (envUser ?: environment.config.propertyOrNull("database.user")?.getString() ?: "postgres")
+    val password = if (hasEmbeddedCreds) "" else (envPassword ?: environment.config.propertyOrNull("database.password")?.getString() ?: "")
 
     // Run Flyway migrations with baselineVersion "0" so V1 migration executes
     val flyway = Flyway.configure()
