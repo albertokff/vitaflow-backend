@@ -11,6 +11,39 @@ import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
+import java.net.URLDecoder
+
+private fun parseDatabaseUrl(rawUrl: String): Triple<String, String, String> {
+    if (rawUrl.startsWith("jdbc:")) {
+        return Triple(rawUrl, "", "")
+    }
+    
+    val withoutScheme = rawUrl
+        .removePrefix("postgresql://")
+        .removePrefix("postgres://")
+    
+    val atIndex = withoutScheme.lastIndexOf('@')
+    if (atIndex == -1) {
+        val jdbcUrl = "jdbc:postgresql://$withoutScheme"
+        return Triple(jdbcUrl, "", "")
+    }
+    
+    val userInfo = withoutScheme.substring(0, atIndex)
+    val hostPortPath = withoutScheme.substring(atIndex + 1)
+    
+    val colonIndex = userInfo.indexOf(':')
+    val user = if (colonIndex != -1) userInfo.substring(0, colonIndex) else userInfo
+    val encodedPassword = if (colonIndex != -1) userInfo.substring(colonIndex + 1) else ""
+    
+    val password = try {
+        URLDecoder.decode(encodedPassword, "UTF-8")
+    } catch (_: Exception) {
+        encodedPassword
+    }
+    
+    val jdbcUrl = "jdbc:postgresql://$hostPortPath"
+    return Triple(jdbcUrl, user, password)
+}
 
 fun Application.configureDatabases() {
     val driver = environment.config.propertyOrNull("database.driver")?.getString() ?: "org.postgresql.Driver"
@@ -24,16 +57,18 @@ fun Application.configureDatabases() {
     val envUser = System.getenv("DB_USER")
     val envPassword = System.getenv("DB_PASSWORD")
 
-    val url = when {
-        envDbUrl.startsWith("jdbc:") -> envDbUrl
-        envDbUrl.startsWith("postgres://") -> envDbUrl.replace("postgres://", "jdbc:postgresql://")
-        envDbUrl.startsWith("postgresql://") -> envDbUrl.replace("postgresql://", "jdbc:postgresql://")
-        else -> "jdbc:postgresql://$envDbUrl"
-    }
+    val (extractedUrl, extractedUser, extractedPassword) = parseDatabaseUrl(envDbUrl)
 
-    val hasEmbeddedCreds = url.contains("@")
-    val user = if (hasEmbeddedCreds) "" else (envUser ?: environment.config.propertyOrNull("database.user")?.getString() ?: "postgres")
-    val password = if (hasEmbeddedCreds) "" else (envPassword ?: environment.config.propertyOrNull("database.password")?.getString() ?: "")
+    val url = if (envDbUrl.startsWith("jdbc:")) envDbUrl else extractedUrl
+    val user = envUser?.takeIf { it.isNotBlank() } 
+        ?: extractedUser.takeIf { it.isNotBlank() } 
+        ?: environment.config.propertyOrNull("database.user")?.getString() 
+        ?: "postgres"
+    
+    val password = envPassword?.takeIf { it.isNotBlank() } 
+        ?: extractedPassword.takeIf { it.isNotBlank() } 
+        ?: environment.config.propertyOrNull("database.password")?.getString() 
+        ?: ""
 
     // Run Flyway migrations with baselineVersion "0" so V1 migration executes
     val flyway = Flyway.configure()
